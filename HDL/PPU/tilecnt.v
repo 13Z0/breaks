@@ -19,7 +19,6 @@ module TileCountersControl (
   wire w12;
   wire w13;
   wire w14;
-  wire w15;
   wire w16;
   wire w17;
   wire w18;
@@ -51,7 +50,11 @@ module TileCountersControl (
   assign w12 = ~(w1 | w11);
   assign w13 = ~(E_EV | TSTEP);
   assign w14 = ~n_PCLK;
-  assign w16 = ~w15;
+  // W6_2_FF2 (TileCountersControl.png): MUX(PCLK) -> inverter (w18) ->
+  // inverter (w16) -> back to MUX input 1 and to w62_latch.  The second
+  // inverter's input is the first one's output; it used to be a separate,
+  // undriven w15, so the latch never held and TVLOAD/THLOAD went X.
+  assign w16 = ~w18;
   assign TVLOAD = ~(w9 | w14);
   assign w18 = ~w17;
   assign THLOAD = ~(w12 | PCLK);
