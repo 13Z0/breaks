@@ -9,7 +9,9 @@
 //   PAddr_out[11:5] = tile index bits 7..1: BG from the name-table byte
 //                     (PD), sprites from the OAM tile byte (OB)
 //   PAddr_out[4]    = tile index bit 0 (BG: PD[0]; 8x8: OB[0]);
-//                     8x16: inverted OV[3] (upper/lower 8-row half)
+//                     8x16: OV[3] (upper/lower 8-row half), inverted
+//                     together with OV[2:0] when the sprite is flipped
+//                     vertically (PAR.png: ParBitInv bit3 -> ParBit4)
 //   PAddr_out[3]    = ~n_H1D  (A/B low/high pattern byte select)
 //   PAddr_out[2:0]  = pattern row: BG from the fine-V bus (n_FVO);
 //                     sprites from OV[2:0], inverted when the sprite's
@@ -128,15 +130,29 @@ module par_test ();
 		chk("SPR8x8 obs0", {1'b0, ~OBSEL, OB[7:0], ~n_H1D, OV[2:0]});
 
 		// ---------- 8x16 sprite fetches ----------
-		// PAD12 comes from the OAM tile byte bit 0; PA4 = ~OV[3] selects the
-		// lower/upper 8-row half of the 16-row pattern
-		OBSEL = 0; O8_16 = 1; OB = 8'h21; OV = 4'b0011;  // OB0=1 -> bit12=1; OV3=0 -> bit4=1
+		// PAD12 comes from the OAM tile byte bit 0; PA4 = row bit 3 selects the
+		// upper/lower 8-row half of the 16-row pattern.  OV[3] passes the
+		// fourth ParBitInv like OV[2:0] (PAR.png: ParBitInv bit3 val_out ->
+		// ParBit4 val_OBPrev; par_vinv.jpg: the OV3 column -> O8/16 ->
+		// PAT_ADR[4]), so a vertical flip inverts all four row bits:
+		// PA4 = OV[3] ^ flip, PA[2:0] = OV[2:0] ^ {3{flip}}
+		OBSEL = 0; O8_16 = 1; OB = 8'h21; OV = 4'b0011;  // OB0=1 -> bit12=1; OV3=0 -> bit4=0
 		n_H1D = 1;
 		load_window();
-		chk("SPR8x16 lower half OB0=1", {1'b0, OB[0], OB[7:1], ~OV[3], ~n_H1D, OV[2:0]});
-		OB = 8'h20; OV = 4'b1011;  // OB0=0 -> bit12=0; OV3=1 -> bit4=0
+		chk("SPR8x16 upper half OB0=1", {1'b0, OB[0], OB[7:1], OV[3], ~n_H1D, OV[2:0]});
+		OB = 8'h20; OV = 4'b1011;  // OB0=0 -> bit12=0; OV3=1 -> bit4=1
 		load_window();
-		chk("SPR8x16 upper half OB0=0", {1'b0, OB[0], OB[7:1], ~OV[3], ~n_H1D, OV[2:0]});
+		chk("SPR8x16 lower half OB0=0", {1'b0, OB[0], OB[7:1], OV[3], ~n_H1D, OV[2:0]});
+		// vertical flip: the halves swap and the rows inside turn over
+		load_flip(1'b1);
+		load_window();
+		chk("SPR8x16 flipped row 11 -> 4", {1'b0, OB[0], OB[7:1], ~OV[3], ~n_H1D, ~OV[2:0]});
+		OV = 4'b0011;  // row 3 -> 12: bit4=1
+		load_window();
+		chk("SPR8x16 flipped row 3 -> 12", {1'b0, OB[0], OB[7:1], ~OV[3], ~n_H1D, ~OV[2:0]});
+		load_flip(1'b0);
+		load_window();
+		chk("SPR8x16 flip cleared row 3", {1'b0, OB[0], OB[7:1], OV[3], ~n_H1D, OV[2:0]});
 
 		if (errors == 0)
 			$display("par_test: TEST PASS (%0d checks)", checks);

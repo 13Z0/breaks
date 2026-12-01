@@ -152,7 +152,9 @@ module PAR (
   //   [11:5] = tile index bits 7..1 (BG: name-table byte from PD;
   //            sprite: OAM tile-index byte from OB)
   //   [4]    = tile index bit 0 (BG: PD bit0; 8x8 sprite: OB bit0;
-  //            8x16 sprite: OV[3] selects the lower/upper 8-row half)
+  //            8x16 sprite: OV[3] selects the upper/lower 8-row half;
+  //            it passes the fourth ParBitInv, so a vertical flip
+  //            inverts it together with OV[2:0] and swaps the halves)
   //   [3]    = /H1' - selects the A/B (low/high) pattern byte
   //   [2:0]  = row within the 8-row tile (BG: fine vertical scroll n_FVO;
   //            sprite: OV[2:0], inverted when the sprite is flipped
@@ -202,12 +204,18 @@ module PAR (
     .O(O_ctl),
     .PAD12(PAddr_out[12]) );
 
-  // row-bit inverters (sprite mode only, INV = vertical flip)
+  // row-bit inverters (sprite mode only, INV = vertical flip): four cells,
+  // OV0-OV3, as on the PAR schematic (BreakingNESWiki/imgstore/ppu/PAR.png,
+  // ParBitInv bit0..bit3) and on the die (imgstore/ppu/par_vinv.jpg, the
+  // four V-inversion columns OV3..OV0)
   ParBitInv u2 (.n_PCLK(n_PCLK), .O(O_ctl), .INV(VINV), .val_in(OV[0]), .val_out(bus690_910[0]));
   ParBitInv u5 (.n_PCLK(n_PCLK), .O(O_ctl), .INV(VINV), .val_in(OV[1]), .val_out(bus690_910[1]));
   ParBitInv u4 (.n_PCLK(n_PCLK), .O(O_ctl), .INV(VINV), .val_in(OV[2]), .val_out(bus690_910[2]));
+  ParBitInv u3 (.n_PCLK(n_PCLK), .O(O_ctl), .INV(VINV), .val_in(OV[3]), .val_out(bus690_910[3]));
 
-  // PA4: tile-index bit0 (special: 8x16 sprites replace it with OV[3])
+  // PA4: tile-index bit0 (special: 8x16 sprites replace it with the row bit 3
+  // after its ParBitInv - PAR.png: ParBitInv bit3 val_out -> ParBit4
+  // val_OBPrev; par_vinv.jpg: the OV3 column -> O8/16 -> PAT_ADR[4])
   ParBit4 u6 (
     .n_PCLK(n_PCLK),
     .O(O_ctl),
@@ -215,7 +223,7 @@ module PAR (
     .val_PD(PD[0]),
     .OBJ_READ(OBJ_READ),
     .O8_16(O8_16),
-    .val_OBPrev(OV[3]),
+    .val_OBPrev(bus690_910[3]),
     .PADx(PAddr_out[4]) );
 
   // PA11..PA5: tile index bits 7..1
